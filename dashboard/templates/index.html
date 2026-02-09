@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Argus Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="header-bg"></div>
+        <div class="header-content">
+            <div class="header-left">
+                <div class="logo">
+                    <div class="logo-text">
+                        <h1>ARGUS</h1>
+                        <span class="logo-subtitle">Time Tracker</span>
+                    </div>
+                </div>
+            </div>
+            <div class="header-center">
+                <div class="header-date" id="header-date"></div>
+            </div>
+            <div class="header-right">
+                <div class="status-indicator" id="status-indicator">
+                    <span class="status-text">○ OFFLINE</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation -->
+    <nav class="nav-tabs">
+        <div class="nav-inner">
+            <button class="tab active" data-tab="day">Day</button>
+            <button class="tab" data-tab="week">Week</button>
+            <button class="tab" data-tab="month">Month</button>
+            <button class="tab" data-tab="all">All Time</button>
+            <button class="tab" data-tab="classifications">Classifications</button>
+        </div>
+    </nav>
+
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loading-overlay">
+        <div class="loading-spinner">
+            <p>LOADING...</p>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="main-content" id="main-content">
+
+        <!-- Activity Views (Today / Week / Month / All) -->
+        <div class="view active" id="view-day">
+            <!-- Day Navigation -->
+            <div class="day-nav" id="day-nav">
+                <button class="day-nav-btn" id="day-prev" title="Previous day">&larr;</button>
+                <div class="day-nav-date" id="day-nav-date"></div>
+                <button class="day-nav-btn" id="day-next" title="Next day">&rarr;</button>
+                <button class="day-nav-today-btn" id="day-nav-today">TODAY</button>
+                <select class="day-start-select" id="day-start-select" title="Day starts at..."></select>
+            </div>
+
+            <!-- Stats Cards -->
+            <section class="section stats-section">
+                <div class="stats-grid" id="stats-day"></div>
+            </section>
+
+            <!-- Timeline -->
+            <section class="section">
+                <div class="section-header">
+                    <h2>Timeline</h2>
+                    <span class="section-hint">Hover for details</span>
+                </div>
+                <div class="card timeline-card">
+                    <div id="timeline-day" class="timeline-container"></div>
+                </div>
+            </section>
+
+            <!-- Charts Row -->
+            <section class="section charts-row">
+                <div class="card chart-card">
+                    <h3>Top Apps</h3>
+                    <div id="donut-day" class="donut-container"></div>
+                </div>
+                <div class="card chart-card">
+                    <h3>Subcategories</h3>
+                    <div id="bars-day" class="bars-container"></div>
+                </div>
+            </section>
+
+            <!-- Detail Table -->
+            <section class="section">
+                <div class="section-header">
+                    <h2>Activity Log</h2>
+                    <div class="search-bar">
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="9" cy="9" r="6"/><line x1="14" y1="14" x2="18" y2="18"/>
+                        </svg>
+                        <input type="text" id="search-day" placeholder="Filter activities..." />
+                    </div>
+                </div>
+                <div class="card table-card">
+                    <div id="table-day" class="detail-table-container"></div>
+                </div>
+            </section>
+        </div>
+
+        <div class="view" id="view-week">
+            <section class="section stats-section">
+                <div class="stats-grid" id="stats-week"></div>
+            </section>
+            <section class="section">
+                <div class="section-header">
+                    <h2>Weekly Trends</h2>
+                </div>
+                <div class="card">
+                    <div id="trends-week" class="trends-container"></div>
+                </div>
+            </section>
+            <section class="section">
+                <div class="section-header"><h2>Timeline</h2></div>
+                <div class="card timeline-card">
+                    <div id="timeline-week" class="timeline-container"></div>
+                </div>
+            </section>
+            <section class="section charts-row">
+                <div class="card chart-card">
+                    <h3>Top Apps</h3>
+                    <div id="donut-week" class="donut-container"></div>
+                </div>
+                <div class="card chart-card">
+                    <h3>Activity Heatmap</h3>
+                    <div id="heatmap-week" class="heatmap-container"></div>
+                </div>
+            </section>
+        </div>
+
+        <div class="view" id="view-month">
+            <section class="section stats-section">
+                <div class="stats-grid" id="stats-month"></div>
+            </section>
+            <section class="section">
+                <div class="section-header"><h2>Monthly Trends</h2></div>
+                <div class="card">
+                    <div id="trends-month" class="trends-container"></div>
+                </div>
+            </section>
+            <section class="section">
+                <div class="section-header"><h2>Timeline</h2></div>
+                <div class="card timeline-card">
+                    <div id="timeline-month" class="timeline-container"></div>
+                </div>
+            </section>
+            <section class="section charts-row">
+                <div class="card chart-card">
+                    <h3>Top Apps</h3>
+                    <div id="donut-month" class="donut-container"></div>
+                </div>
+                <div class="card chart-card">
+                    <h3>Activity Heatmap</h3>
+                    <div id="heatmap-month" class="heatmap-container"></div>
+                </div>
+            </section>
+        </div>
+
+        <div class="view" id="view-all">
+            <section class="section stats-section">
+                <div class="stats-grid" id="stats-all"></div>
+            </section>
+            <section class="section">
+                <div class="section-header"><h2>All-Time Trends</h2></div>
+                <div class="card">
+                    <div id="trends-all" class="trends-container"></div>
+                </div>
+            </section>
+            <section class="section charts-row">
+                <div class="card chart-card">
+                    <h3>Top Apps</h3>
+                    <div id="donut-all" class="donut-container"></div>
+                </div>
+                <div class="card chart-card">
+                    <h3>Activity Heatmap</h3>
+                    <div id="heatmap-all" class="heatmap-container"></div>
+                </div>
+            </section>
+            <section class="section">
+                <div class="section-header">
+                    <h2>Subcategories</h2>
+                </div>
+                <div class="card">
+                    <div id="bars-all" class="bars-container"></div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Classifications View -->
+        <div class="view" id="view-classifications">
+            <section class="section">
+                <div class="section-header">
+                    <h2>Classification Cache</h2>
+                    <div class="search-bar">
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="9" cy="9" r="6"/><line x1="14" y1="14" x2="18" y2="18"/>
+                        </svg>
+                        <input type="text" id="search-classifications" placeholder="Search classifications..." />
+                    </div>
+                </div>
+                <div class="classifications-filters" id="classifications-filters"></div>
+                <div class="card table-card">
+                    <div id="classifications-table" class="classifications-container"></div>
+                </div>
+            </section>
+        </div>
+
+    </main>
+
+    <!-- Tooltip (shared) -->
+    <div class="tooltip" id="tooltip"></div>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-content">
+            <span>ARGUS — localhost:5050 — <span id="footer-count">0</span></span>
+        </div>
+    </footer>
+
+    <script src="/static/dashboard.js"></script>
+</body>
+</html>

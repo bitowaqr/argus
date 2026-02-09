@@ -1,0 +1,21 @@
+# Secrets
+.env
+
+# Build artifacts
+build/
+dist/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# macOS
+.DS_Store
+Argus.iconset/
+
+# IDE
+.vscode/
+.idea/
+
+# Argus data (lives in ~/.argus/)
