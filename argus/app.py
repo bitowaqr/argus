@@ -218,7 +218,11 @@ class ArgusApp(rumps.App):
                     elapsed = now - self._last_poll_time
                     if elapsed > config.POLL_INTERVAL * 3:
                         log.info("Sleep detected (%.0fs gap). Inserting OFF block.", elapsed)
-                        self.logger.close_current_block()
+                        # Don't close_current_block() here — that would set the
+                        # block's end to NOW (wake time), erasing the sleep gap.
+                        # The block's end is already ~correct from the last poll
+                        # before sleep.  backfill_off() will insert an OFF block
+                        # covering the gap between that end and now.
                         self.logger.backfill_off()
                         self._current_key = None
                         self._pending_change = None
