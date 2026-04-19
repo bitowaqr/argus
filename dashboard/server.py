@@ -106,7 +106,22 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         if _cache is None:
             self._send_json({})
             return
-        self._send_json(_cache.get_all())
+        data = _cache.get_all()
+        # Include UNKNOWN apps from activity log that have no cache entry
+        if _logger:
+            from argus.monitor import get_cache_key
+            for block in _logger.get_activities():
+                if block["activity"] != "UNKNOWN":
+                    continue
+                bk = get_cache_key(block.get("app", ""), block.get("domain"))
+                if bk and bk not in data:
+                    data[bk] = {
+                        "activity": "UNKNOWN",
+                        "subcategory": block.get("subcategory", ""),
+                        "classified_by": "unclassified",
+                        "date_added": block["start"][:10],
+                    }
+        self._send_json(data)
 
     def _handle_status(self):
         armed = _app._armed if _app else False
@@ -164,6 +179,17 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
             if _cache:
                 _cache.store(key, activity, subcategory, classified_by="manual")
+
+            # Retroactively update existing UNKNOWN blocks with this cache key
+            if _logger and activity != "UNKNOWN":
+                from argus.monitor import get_cache_key
+                activities = _logger.get_activities()
+                for i, block in enumerate(activities):
+                    if block["activity"] != "UNKNOWN":
+                        continue
+                    bk = get_cache_key(block.get("app", ""), block.get("domain"))
+                    if bk == key:
+                        _logger.update_block_classification(i, activity, subcategory)
 
             self._send_json({"ok": True})
         except (json.JSONDecodeError, ValueError) as e:

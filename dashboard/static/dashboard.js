@@ -353,22 +353,56 @@ function renderStats(activities, containerId) {
     container.innerHTML = '';
 
     const stats = computeStats(activities);
+    const isMultiDay = containerId !== 'stats-day';
+
+    let workCard, leisureCard;
+    if (isMultiDay) {
+        const byDay = groupByDay(activities);
+        const dailyWork = [], dailyLeisure = [];
+        for (const dayActs of Object.values(byDay)) {
+            const cm = sumMinutesByCategory(dayActs);
+            const tracked = Object.values(cm).reduce((s, v) => s + v, 0) - (cm['OFF'] || 0);
+            if (tracked <= 0) continue;
+            dailyWork.push(cm['Work'] || 0);
+            dailyLeisure.push(cm['Leisure'] || 0);
+        }
+        const avg = arr => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : 0;
+        const med = arr => {
+            if (!arr.length) return 0;
+            const s = [...arr].sort((a, b) => a - b);
+            const m = Math.floor(s.length / 2);
+            return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+        };
+        const n = dailyWork.length;
+        const fmtDur = v => formatDuration(Math.round(v));
+        workCard = {
+            value: avg(dailyWork), formatter: fmtDur,
+            label: 'Work / Day',
+            detail: `median ${formatDuration(Math.round(med(dailyWork)))} · ${n} days`,
+            accent: '#2d5be3',
+        };
+        leisureCard = {
+            value: avg(dailyLeisure), formatter: fmtDur,
+            label: 'Leisure / Day',
+            detail: `median ${formatDuration(Math.round(med(dailyLeisure)))} · ${n} days`,
+            accent: '#d4622b',
+        };
+    } else {
+        workCard = {
+            value: stats.workMin, formatter: formatHoursMinutes,
+            label: 'Work', detail: formatDurationLong(stats.workMin),
+            accent: '#2d5be3',
+        };
+        leisureCard = {
+            value: stats.leisureMin, formatter: formatHoursMinutes,
+            label: 'Leisure', detail: formatDurationLong(stats.leisureMin),
+            accent: '#d4622b',
+        };
+    }
 
     const cards = [
-        {
-            value: stats.workMin,
-            formatter: formatHoursMinutes,
-            label: 'Work',
-            detail: formatDurationLong(stats.workMin),
-            accent: '#2d5be3',
-        },
-        {
-            value: stats.leisureMin,
-            formatter: formatHoursMinutes,
-            label: 'Leisure',
-            detail: formatDurationLong(stats.leisureMin),
-            accent: '#d4622b',
-        },
+        workCard,
+        leisureCard,
         {
             value: stats.ratio === Infinity ? 99.9 : stats.ratio,
             formatter: v => stats.ratio === Infinity ? '--' : v.toFixed(1) + ':1',
