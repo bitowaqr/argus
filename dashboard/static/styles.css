@@ -468,6 +468,11 @@ body {
     align-items: center;
     gap: 0;
     margin-bottom: var(--space-xl);
+    flex-wrap: wrap;
+}
+
+.period-nav {
+    margin-bottom: var(--space-lg);
 }
 
 .day-nav-btn {
@@ -505,6 +510,10 @@ body {
     white-space: nowrap;
     min-width: 220px;
     text-align: center;
+}
+
+.period-nav-date {
+    min-width: 260px;
 }
 
 .day-nav-today-btn {

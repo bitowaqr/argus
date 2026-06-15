@@ -3,14 +3,15 @@
 A macOS menu bar app that automatically tracks how you spend your time on your computer. Built for one user (me), to stay honest about work vs. leisure and gently nudge back to productivity when needed.
 
 > **Want to use this yourself?** Argus needs a [Google Gemini API key](https://aistudio.google.com/apikey) for classification and nudge messages. Get a free key, then either:
-> 1. Create a `.env` file in the project root: `GEMINI_API_KEY=your-key-here`
-> 2. Or export it: `export GEMINI_API_KEY=your-key-here`
+> 1. Create `~/.argus/config.json`: `{"gemini_api_key": "your-key-here"}`
+> 2. Or create a `.env` file in the project root for development: `GEMINI_API_KEY=your-key-here`
+> 3. Or export it for the current shell: `export GEMINI_API_KEY=your-key-here`
 >
-> To distribute as a standalone `.app`, the key needs to be set before building (it gets baked into the bundle). A future improvement would be a first-run setup dialog or a settings file at `~/.argus/config.json` where users can paste their own key.
+> For the standalone `.app`, use `~/.argus/config.json`; Finder-launched apps do not inherit your shell `.env`.
 
 ## How It Works
 
-Argus sits in your menu bar and polls the active window every 60 seconds. It logs what app you're using, what website you're on (for browsers), and classifies the activity as **Work**, **Leisure**, or **Other** using a local classification cache. Unknown apps/sites are queued and classified in batches via the Gemini API with screenshots for context.
+Argus sits in your menu bar and polls the active window every 60 seconds. It logs what app you're using, what website you're on (for browsers), and classifies the activity as **Work**, **Leisure**, or **Other** using a local classification cache. Unknown apps/sites are queued and classified in batches via the Gemini API using metadata; screenshots are optional and off by default.
 
 All data lives locally in `~/.argus/`. Nothing leaves your machine except the Gemini API calls for classification and nudge messages.
 
@@ -26,7 +27,8 @@ All data lives locally in `~/.argus/`. Nothing leaves your machine except the Ge
 ### Classification
 - **Cache-first**: permanent JSON cache (`~/.argus/classifications.json`) maps app/domain keys to categories
 - **Cache key**: app name only (non-browser) or `app | subdomain.domain` (browser)
-- **AI fallback**: unknown apps/sites are screenshotted and sent to Gemini in batches every 5 minutes
+- **AI fallback**: unknown apps/sites are sent to Gemini in batches every 5 minutes
+- **Privacy default**: classification uses app/domain/title metadata only; automatic screenshots are opt-in via config
 - **Editable**: all classifications can be manually overridden from the dashboard
 - Categories: `Work`, `Leisure`, `Break`, `AFK`, `OFF`, `UNKNOWN`, `Other`
 
@@ -104,7 +106,7 @@ All data is stored in `~/.argus/`:
 |------|---------|
 | `activities.json` | Activity log — array of time blocks with start/end/duration/category/app/domain |
 | `classifications.json` | Classification cache — maps cache keys to category + subcategory |
-| `screenshots/` | Temporary screenshots for batch classification (deleted after processing) |
+| `screenshots/` | Optional temporary screenshots for batch classification (deleted after processing) |
 
 ## Configuration
 
@@ -126,10 +128,21 @@ All settings are in `argus/config.py`:
 | `GEMINI_FALLBACK_MODEL` | gemini-2.5-flash-lite | Fallback if primary fails |
 | `GEMINI_RESOLUTION` | MEDIA_RESOLUTION_LOW | 260 tokens/image (vs 1066 default) |
 
+Runtime settings can also live in `~/.argus/config.json`:
+
+```json
+{
+  "gemini_api_key": "your-key-here",
+  "enable_browser_url_polling": true,
+  "enable_classification_screenshots": false,
+  "enable_browser_classification_screenshots": false
+}
+```
+
 ## Setup
 
 ### Prerequisites
-- macOS (uses osascript, screencapture, CoreGraphics idle time)
+- macOS (uses osascript, optional screencapture, CoreGraphics idle time)
 - Python 3.11+
 - Accessibility permission (System Settings → Privacy & Security → Accessibility)
 - Screen Recording permission (for screenshots)
@@ -140,7 +153,6 @@ All settings are in `argus/config.py`:
 ```bash
 cd argus
 pip install -r requirements.txt
-echo "GEMINI_API_KEY=your-key-here" > .env
 python run.py
 ```
 
@@ -155,7 +167,7 @@ pyinstaller Argus.spec --clean --noconfirm
 cp -r dist/Argus.app /Applications/
 ```
 
-Note: the `.env` key must be set before building — it gets read at build time and baked into the bundle via `os.environ`.
+Note: bundled apps should read the Gemini key from `~/.argus/config.json`.
 
 ### Auto-Start on Login
 

@@ -30,6 +30,8 @@ const CATEGORY_LABELS = {
 
 let currentTab = 'day';
 let currentDayDate = new Date();  // date being viewed in Day tab
+let currentWeekStart = startOfWeek(new Date());  // Monday of selected week
+let currentMonthDate = startOfMonth(new Date());  // first day of selected month
 let dayStartHour = parseInt(localStorage.getItem('argus-day-start') || '6', 10);  // customizable day start
 let activitiesCache = {};   // keyed by range
 let classificationsCache = null;
@@ -97,6 +99,40 @@ async function fetchDayActivities(dateStr) {
         console.error('Failed to fetch day activities:', err);
         return [];
     }
+}
+
+async function fetchWindowActivities(startDate, endDate, cachePrefix) {
+    const windowStart = windowStartForDate(startDate);
+    const windowEnd = windowStartForDate(endDate);
+    const fetchStart = toLocalDateStr(startDate);
+    const fetchEnd = toLocalDateStr(endDate);
+    const cacheKey = `${cachePrefix}-${fetchStart}-${fetchEnd}-s${dayStartHour}`;
+    const isPastWindow = windowEnd <= new Date();
+    if (isPastWindow && activitiesCache[cacheKey]) return activitiesCache[cacheKey];
+
+    try {
+        const res = await fetch(`/api/activities?range=custom&start=${fetchStart}&end=${fetchEnd}`);
+        if (!res.ok) throw new Error(res.statusText);
+        const allData = await res.json();
+        const data = allData.filter(a => {
+            const end = new Date(a.end);
+            const start = new Date(a.start);
+            return end > windowStart && start < windowEnd;
+        });
+        if (isPastWindow) activitiesCache[cacheKey] = data;
+        return data;
+    } catch (err) {
+        console.error('Failed to fetch window activities:', err);
+        return [];
+    }
+}
+
+async function fetchWeekActivities() {
+    return fetchWindowActivities(currentWeekStart, addDays(currentWeekStart, 7), 'week');
+}
+
+async function fetchMonthActivities() {
+    return fetchWindowActivities(currentMonthDate, addMonths(currentMonthDate, 1), 'month');
 }
 
 async function updateClassification(key, activity, subcategory) {
@@ -204,6 +240,35 @@ function toLocalDateStr(date) {
     const m = String(date.getMonth() + 1).padStart(2, '0');
     const d = String(date.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
+}
+
+function startOfWeek(date) {
+    const d = new Date(date);
+    d.setHours(12, 0, 0, 0);
+    const daysSinceMonday = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - daysSinceMonday);
+    d.setHours(0, 0, 0, 0);
+    return d;
+}
+
+function startOfMonth(date) {
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+}
+
+function addDays(date, days) {
+    const d = new Date(date);
+    d.setDate(d.getDate() + days);
+    return d;
+}
+
+function addMonths(date, months) {
+    return new Date(date.getFullYear(), date.getMonth() + months, 1);
+}
+
+function windowStartForDate(date) {
+    const d = new Date(date);
+    d.setHours(dayStartHour, 0, 0, 0);
+    return d;
 }
 
 function groupByDay(activities) {
@@ -1581,6 +1646,10 @@ async function loadTabData(tab) {
     if (tab === 'day') {
         const dateStr = toLocalDateStr(currentDayDate);
         activities = await fetchDayActivities(dateStr);
+    } else if (tab === 'week') {
+        activities = await fetchWeekActivities();
+    } else if (tab === 'month') {
+        activities = await fetchMonthActivities();
     } else {
         activities = await fetchActivities(tab);
     }
@@ -1598,12 +1667,14 @@ async function loadTabData(tab) {
         renderSubcategoryBars(activities, 'bars-day');
         renderDetailTable(activities, 'table-day', 'search-day');
     } else if (tab === 'week') {
+        updatePeriodNav('week');
         renderStats(activities, 'stats-week');
         renderTrends(activities, 'trends-week');
         renderTimeline(activities, 'timeline-week');
         renderAppDonut(activities, 'donut-week');
         renderHeatmap(activities, 'heatmap-week');
     } else if (tab === 'month') {
+        updatePeriodNav('month');
         renderStats(activities, 'stats-month');
         renderTrends(activities, 'trends-month');
         renderTimeline(activities, 'timeline-month');
@@ -1665,6 +1736,76 @@ function navigateDayToToday() {
 }
 
 // ================================================================
+//  Week / Month Navigation
+// ================================================================
+
+function formatWeekNavDate(startDate) {
+    const endDate = addDays(startDate, 6);
+    const startLabel = startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const endLabel = endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return `${startLabel} - ${endLabel}`.toUpperCase();
+}
+
+function formatMonthNavDate(date) {
+    return date.toLocaleDateString('en-US', {
+        month: 'long', year: 'numeric'
+    }).toUpperCase();
+}
+
+function isCurrentWeek(startDate) {
+    return toLocalDateStr(startDate) === toLocalDateStr(startOfWeek(new Date()));
+}
+
+function isCurrentMonth(date) {
+    const current = startOfMonth(new Date());
+    return date.getFullYear() === current.getFullYear() && date.getMonth() === current.getMonth();
+}
+
+function updatePeriodNav(period) {
+    const isWeek = period === 'week';
+    const currentDate = isWeek ? currentWeekStart : currentMonthDate;
+    const dateEl = document.getElementById(isWeek ? 'week-nav-date' : 'month-nav-date');
+    const currentBtn = document.getElementById(isWeek ? 'week-nav-current' : 'month-nav-current');
+    const nextBtn = document.getElementById(isWeek ? 'week-next' : 'month-next');
+    const atCurrent = isWeek ? isCurrentWeek(currentDate) : isCurrentMonth(currentDate);
+
+    if (dateEl) {
+        dateEl.textContent = isWeek ? formatWeekNavDate(currentDate) : formatMonthNavDate(currentDate);
+    }
+    if (currentBtn) {
+        currentBtn.classList.toggle('hidden', atCurrent);
+    }
+    if (nextBtn) {
+        nextBtn.disabled = atCurrent;
+        nextBtn.style.opacity = atCurrent ? '0.3' : '1';
+    }
+}
+
+function navigateWeek(offset) {
+    const newStart = addDays(currentWeekStart, offset * 7);
+    if (newStart > startOfWeek(new Date())) return;
+    currentWeekStart = newStart;
+    loadTabData('week');
+}
+
+function navigateWeekToCurrent() {
+    currentWeekStart = startOfWeek(new Date());
+    loadTabData('week');
+}
+
+function navigateMonth(offset) {
+    const newMonth = addMonths(currentMonthDate, offset);
+    if (newMonth > startOfMonth(new Date())) return;
+    currentMonthDate = newMonth;
+    loadTabData('month');
+}
+
+function navigateMonthToCurrent() {
+    currentMonthDate = startOfMonth(new Date());
+    loadTabData('month');
+}
+
+// ================================================================
 //  Initialization
 // ================================================================
 
@@ -1694,6 +1835,20 @@ async function init() {
     if (dayPrev) dayPrev.addEventListener('click', () => navigateDay(-1));
     if (dayNext) dayNext.addEventListener('click', () => navigateDay(1));
     if (dayToday) dayToday.addEventListener('click', () => navigateDayToToday());
+
+    // Week/month navigation buttons
+    const weekPrev = document.getElementById('week-prev');
+    const weekNext = document.getElementById('week-next');
+    const weekCurrent = document.getElementById('week-nav-current');
+    const monthPrev = document.getElementById('month-prev');
+    const monthNext = document.getElementById('month-next');
+    const monthCurrent = document.getElementById('month-nav-current');
+    if (weekPrev) weekPrev.addEventListener('click', () => navigateWeek(-1));
+    if (weekNext) weekNext.addEventListener('click', () => navigateWeek(1));
+    if (weekCurrent) weekCurrent.addEventListener('click', () => navigateWeekToCurrent());
+    if (monthPrev) monthPrev.addEventListener('click', () => navigateMonth(-1));
+    if (monthNext) monthNext.addEventListener('click', () => navigateMonth(1));
+    if (monthCurrent) monthCurrent.addEventListener('click', () => navigateMonthToCurrent());
 
     // Day start hour selector
     const dayStartSelect = document.getElementById('day-start-select');

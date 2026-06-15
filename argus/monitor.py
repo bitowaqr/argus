@@ -1,7 +1,7 @@
 import subprocess
 from urllib.parse import urlparse
 
-from argus.config import BROWSER_APPS
+from argus import config
 
 # AppleScript URL commands per browser
 _CHROMIUM_BROWSERS = {
@@ -23,7 +23,7 @@ def get_active_window() -> dict:
     url = None
     domain = None
 
-    if app in BROWSER_APPS:
+    if app in config.BROWSER_APPS and config.ENABLE_BROWSER_URL_POLLING:
         url = _get_browser_url(app, title)
         if url:
             domain = extract_domain(url)
@@ -49,7 +49,7 @@ def get_idle_time() -> float:
 
 def get_cache_key(app: str, domain: str | None) -> str:
     """Generate classification cache key."""
-    if app in BROWSER_APPS and domain:
+    if app in config.BROWSER_APPS and domain:
         return f"{app} | {domain}"
     return app
 

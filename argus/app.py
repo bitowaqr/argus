@@ -306,8 +306,9 @@ class ArgusApp(rumps.App):
             log.info("Activity: %s (%s/%s)", cache_key,
                      classification["activity"], classification.get("subcategory"))
         else:
-            # Cache miss — take screenshot, queue for classification
-            screenshot = take_screenshot()
+            # Cache miss — queue for classification. Screenshots are opt-in
+            # because screen capture can trigger repeated macOS privacy prompts.
+            screenshot = self._maybe_take_classification_screenshot(window)
             self.classifier.queue_unknown(
                 cache_key=cache_key,
                 app=window["app"],
@@ -324,6 +325,16 @@ class ArgusApp(rumps.App):
                 window_title=window.get("title"),
             )
             log.info("Queued unknown: %s", cache_key)
+
+    def _maybe_take_classification_screenshot(self, window: dict) -> str | None:
+        """Take a classification screenshot only when explicitly enabled."""
+        is_browser = window.get("app") in config.BROWSER_APPS
+        if is_browser:
+            if not config.ENABLE_BROWSER_CLASSIFICATION_SCREENSHOTS:
+                return None
+        elif not config.ENABLE_CLASSIFICATION_SCREENSHOTS:
+            return None
+        return take_screenshot()
 
     def _handle_afk(self):
         """Handle idle/AFK state."""

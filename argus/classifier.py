@@ -42,6 +42,7 @@ class Classifier:
         self._cache = cache
         self._queue: list[dict] = []
         self._queued_keys: set[str] = set()
+        self._retry_after: dict[str, float] = {}
         self._last_api_call: float = 0.0
         self._daily_cost: float = 0.0
         self._cost_reset_date: str = ""
@@ -50,6 +51,8 @@ class Classifier:
                       window_title: str, screenshot_path: str | None):
         """Add an unknown to the batch queue. Skip duplicates (same cache_key)."""
         if cache_key in self._queued_keys:
+            return
+        if time.time() < self._retry_after.get(cache_key, 0):
             return
         self._queue.append({
             "cache_key": cache_key,
@@ -77,10 +80,21 @@ class Classifier:
         if not self._queue:
             return []
 
+        if not config.GEMINI_API_KEY:
+            log.warning("Gemini API key is not configured; skipping %d queued items", len(self._queue))
+            self._mark_retry_later(self._queue)
+            self._cleanup(self._queue)
+            self._queue.clear()
+            self._queued_keys.clear()
+            return []
+
         self._reset_daily_cost_if_needed()
         if self._daily_cost >= config.API_DAILY_COST_CAP:
             log.warning("Daily cost cap reached ($%.2f), skipping batch", self._daily_cost)
+            self._mark_retry_later(self._queue)
             self._cleanup(self._queue)
+            self._queue.clear()
+            self._queued_keys.clear()
             return []
 
         items = list(self._queue)
@@ -93,6 +107,7 @@ class Classifier:
 
         if response_json is None:
             log.error("Gemini API call failed, %d items unclassified", len(items))
+            self._mark_retry_later(items)
             self._cleanup(items)
             return []
 
@@ -236,6 +251,14 @@ class Classifier:
                     os.remove(path)
                 except OSError:
                     pass
+
+    def _mark_retry_later(self, items: list[dict]):
+        """Suppress repeated queueing of the same failing key for a while."""
+        retry_at = time.time() + config.CLASSIFICATION_RETRY_BACKOFF
+        for item in items:
+            cache_key = item.get("cache_key")
+            if cache_key:
+                self._retry_after[cache_key] = retry_at
 
     def _reset_daily_cost_if_needed(self):
         """Reset daily cost tracker at the start of a new day."""
